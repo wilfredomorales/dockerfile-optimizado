@@ -1,0 +1,155 @@
+name: ci-security
+
+# Un solo pipeline secuencial: code-scan -> dockerfile-scan -> build -> image-scan.
+# Un fallo detiene las etapas siguientes (jobs encadenados con `needs:`).
+# Dispara en push/PR a main y con schedule semanal (reglas CodeQL actualizadas).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  # ------------------------------------------------------------------
+  # Stage 1 · SAST del codigo JS (CodeQL nativo, sin token extra).
+  # ------------------------------------------------------------------
+  code-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:javascript"
+    # El bloqueo ante hallazgos High/Critical se refuerza con la
+    # proteccion de rama main (requerir este check) + alertas de code scanning.
+
+  # ------------------------------------------------------------------
+  # Stage 2 · IaC: Checkov sobre los 8 Dockerfile/Dockerfile.optimized.
+  # soft_fail:false -> cualquier hallazgo falla y detiene el pipeline.
+  # ------------------------------------------------------------------
+  dockerfile-scan:
+    needs: code-scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: dockerfile
+          soft_fail: false
+          output_format: cli,sarif
+          output_file_path: results
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: results/results_sarif.sarif
+
+  # ------------------------------------------------------------------
+  # Stage 3 · Build de las 8 imagenes optimizadas (matriz = 1 pipeline
+  # por servicio dentro del monorepo). Solo corre si los scans pasan.
+  # ------------------------------------------------------------------
+  build:
+    needs: [code-scan, dockerfile-scan]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - service: web
+            context: frontend/web
+            dockerfile: frontend/web/Dockerfile.optimized
+          - service: auth
+            context: backend/auth
+            dockerfile: backend/auth/Dockerfile.optimized
+          - service: events
+            context: backend/events
+            dockerfile: backend/events/Dockerfile.optimized
+          - service: orders
+            context: backend/orders
+            dockerfile: backend/orders/Dockerfile.optimized
+          - service: payments
+            context: backend/payments
+            dockerfile: backend/payments/Dockerfile.optimized
+          - service: tickets
+            context: backend/tickets
+            dockerfile: backend/tickets/Dockerfile.optimized
+          - service: notifications
+            context: backend/notifications
+            dockerfile: backend/notifications/Dockerfile.optimized
+          - service: checkin
+            context: backend/checkin
+            dockerfile: backend/checkin/Dockerfile.optimized
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          tags: entradasya/${{ matrix.service }}:ci
+          load: true
+
+  # ------------------------------------------------------------------
+  # Stage 4 · Dockle sobre cada imagen (CIS + malas practicas).
+  # exit-code:1 + exit-level WARN -> cualquier WARN o superior falla.
+  # ------------------------------------------------------------------
+  image-scan:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - service: web
+            context: frontend/web
+            dockerfile: frontend/web/Dockerfile.optimized
+          - service: auth
+            context: backend/auth
+            dockerfile: backend/auth/Dockerfile.optimized
+          - service: events
+            context: backend/events
+            dockerfile: backend/events/Dockerfile.optimized
+          - service: orders
+            context: backend/orders
+            dockerfile: backend/orders/Dockerfile.optimized
+          - service: payments
+            context: backend/payments
+            dockerfile: backend/payments/Dockerfile.optimized
+          - service: tickets
+            context: backend/tickets
+            dockerfile: backend/tickets/Dockerfile.optimized
+          - service: notifications
+            context: backend/notifications
+            dockerfile: backend/notifications/Dockerfile.optimized
+          - service: checkin
+            context: backend/checkin
+            dockerfile: backend/checkin/Dockerfile.optimized
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          tags: entradasya/${{ matrix.service }}:ci
+          load: true
+      - uses: erzz/dockle-action@v1
+        with:
+          image: entradasya/${{ matrix.service }}:ci
+          exit-code: "1"
+          exit-level: WARN
