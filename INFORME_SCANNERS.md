@@ -122,6 +122,8 @@ Esta decisión sustituye el diseño inicial de 3 workflows en paralelo
   • Paso 5 parcial (2026-12-07): `npm audit` en backend/auth → 0 vulnerabilidades. Instalación de Checkov por pip cancelada (muy pesada, cientos de MB); se usa imagen Docker `bridgecrew/checkov` en su lugar (mismo motor, válida como prueba local).
   • Checkov local (2026-12-07): `Passed checks: 823, Failed checks: 8`. Calibración pospuesta por decisión del usuario (2026-12-07): el objetivo es usar los scans como experiencia, no corregir hallazgos aún. Los 8 FAILED quedan registrados sin accionar.
   • Dockle local (2026-12-07): `entradasya/auth:2.0` → exit 0 (pasa en nivel WARN; solo INFO de content-trust y SKIP por ser scratch sin /etc/passwd).
-  • ESLint+security demo local (2026-12-07): `backend/auth` → 0 problemas (exit 0). Config temporal `backend/auth/eslint.demo.cjs` pendiente de borrar.
+  • ESLint+security demo local (2026-12-07): `backend/auth` → 0 problemas (exit 0). Config temporal `backend/auth/eslint.demo.cjs` pendiente de borrar (usuario decidió conservarlo).
+  • Paso 6 en curso (2026-12-07): commit `acfab2d` creado (workflow + informe + eslint.demo). Push bloqueado superado: usuario autenticó e hizo push a main (2026-12-07). Run 1 en Actions (2026-12-07): CodeQL analiza bien (11 JS + 1 HTML + 1 workflow) pero falla al subir (repo privado sin GHAS; code scanning solo gratis en públicos).
+  • Decisión (2026-12-07): CodeQL descartado; code-scan pasa a ESLint + eslint-plugin-security en Actions (sin token, sin code scanning, exit 1 ante hallazgos). SARIF de Checkov pasa a artefacto en vez de code scanning.
   • Checkov por archivo (2026-12-07): `backend/auth/Dockerfile.optimized` → 63 passed, 0 failed.
   • Limpieza (2026-12-07): eliminadas ~30 carpetas temporales `pip-*` (restos del pip install cancelado), `.docker-config/` y archivo `.docker-configdocker`.

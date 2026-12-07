@@ -17,25 +17,21 @@ permissions:
 
 jobs:
   # ------------------------------------------------------------------
-  # Stage 1 · SAST del codigo JS (CodeQL nativo, sin token extra).
+  # Stage 1 · SAST del codigo JS (ESLint + eslint-plugin-security).
+  # Sin token y sin code scanning: cualquier error falla el job (exit 1)
+  # y detiene el pipeline. (CodeQL se descarto: exige repo publico o GHAS.)
   # ------------------------------------------------------------------
   code-scan:
     runs-on: ubuntu-latest
     permissions:
-      security-events: write
-      actions: read
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: github/codeql-action/init@v3
+      - uses: actions/setup-node@v4
         with:
-          languages: javascript
-          queries: security-extended
-      - uses: github/codeql-action/analyze@v3
-        with:
-          category: "/language:javascript"
-    # El bloqueo ante hallazgos High/Critical se refuerza con la
-    # proteccion de rama main (requerir este check) + alertas de code scanning.
+          node-version: 22
+      - run: npm init -y && npm install --no-save eslint@8 eslint-plugin-security@1
+      - run: ./node_modules/.bin/eslint --no-eslintrc --config backend/auth/eslint.demo.cjs backend frontend
 
   # ------------------------------------------------------------------
   # Stage 2 · IaC: Checkov sobre los 8 Dockerfile/Dockerfile.optimized.
@@ -56,10 +52,11 @@ jobs:
           soft_fail: false
           output_format: cli,sarif
           output_file_path: results
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
-          sarif_file: results/results_sarif.sarif
+          name: checkov-sarif
+          path: results/results_sarif.sarif
 
   # ------------------------------------------------------------------
   # Stage 3 · Build de las 8 imagenes optimizadas (matriz = 1 pipeline
