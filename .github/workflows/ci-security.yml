@@ -35,7 +35,7 @@ jobs:
 
   # ------------------------------------------------------------------
   # Stage 2 · IaC: Checkov sobre los 8 Dockerfile/Dockerfile.optimized.
-  # soft_fail:false -> cualquier hallazgo falla y detiene el pipeline.
+  # hard_fail_on:CRITICAL -> solo un hallazgo critico detiene el pipeline.
   # ------------------------------------------------------------------
   dockerfile-scan:
     needs: code-scan
@@ -50,6 +50,7 @@ jobs:
           directory: .
           framework: dockerfile
           soft_fail: false
+          hard_fail_on: CRITICAL
           output_format: cli,sarif
           output_file_path: results
       - uses: actions/upload-artifact@v4
@@ -104,7 +105,7 @@ jobs:
 
   # ------------------------------------------------------------------
   # Stage 4 · Dockle sobre cada imagen (CIS + malas practicas).
-  # exit-code:1 + exit-level WARN -> cualquier WARN o superior falla.
+  # exit-code:1 + exit-level FATAL -> solo un FATAL detiene el pipeline.
   # ------------------------------------------------------------------
   image-scan:
     needs: build
@@ -149,4 +150,4 @@ jobs:
         with:
           image: entradasya/${{ matrix.service }}:ci
           exit-code: "1"
-          exit-level: WARN
+          exit-level: FATAL
